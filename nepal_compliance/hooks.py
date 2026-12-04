@@ -68,8 +68,8 @@ doctype_js = {
     "Sales Invoice": ["public/js/sales_invoice.js", "public/js/bill_summary.js"],
     "Sales Order": ["public/js/sales_order.js", "public/js/bill_summary.js"],
     "CBMS Settings": "nepal_compliance/doctype/cbms_settings/cbms_settings.js",
-    "Supplier": ["public/js/validate.js", "public/js/ird_pan.js"],
-    "Customer": ["public/js/validate.js", "public/js/ird_pan.js"],
+    "Supplier": ["public/js/validate.js", "public/js/ird_pan.js", "balance_confirmation/party.js"],
+    "Customer": ["public/js/validate.js", "public/js/ird_pan.js", "balance_confirmation/party.js"],
     "Salary Slip": "public/js/salary_slip.js",
     "Payroll Entry": "public/js/payroll_entry.js",
     "Payment Entry": "public/js/payment_entry.js"
