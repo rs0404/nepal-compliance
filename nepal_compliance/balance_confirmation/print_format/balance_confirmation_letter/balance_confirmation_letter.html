@@ -1,0 +1,153 @@
+{#- Balance Confirmation Letter: confirmation of transaction & account balance, sent for the annual audit.
+    The letter head (top and bottom) is the one chosen on the letter or in the print view. -#}
+{%- macro amt(value, blank_zero=false) -%}
+	{%- if blank_zero and not value -%}{%- else -%}{{ frappe.utils.fmt_money(value or 0, precision=2, format="#,##,###.##") }}{%- endif -%}
+{%- endmacro -%}
+{%- macro balance(value) -%}
+	{%- if value -%}{{ amt(value|abs) }} {{ "Dr" if value > 0 else "Cr" }}{%- else -%}0.00{%- endif -%}
+{%- endmacro -%}
+{%- set show_lh = letter_head is defined and letter_head and not no_letterhead -%}
+{%- set show_ft = footer is defined and footer and not no_letterhead -%}
+{#- Company stamp from Nepal Compliance Settings > Printing (submitted letters only).
+    The template names itself: a copy of this format under a new name must change it here. -#}
+{%- set seal = get_print_seal(doc, "Balance Confirmation Letter") -%}
+
+<style>
+	@page { size: A4; margin: 8mm 12mm; }
+	/* PDF options (read by name, not applied): Print Settings may hold a label size,
+	   so the letter sets its own page. The rule after it keeps them off the layout. */
+	.print-format { page-size: A4; margin-top: 8mm; margin-bottom: 8mm; margin-left: 12mm; margin-right: 12mm; }
+	.print-format { margin: 0 !important; padding: 0 !important; max-width: none; font-family: "Times New Roman", Times, serif; font-size: 10.5pt; color: #111; line-height: 1.4; }
+	.letter-head img, .letter-head-footer img { max-width: 100%; }
+	.bcl-footer * { position: static !important; }
+	/* wkhtmltopdf: its old WebKit draws each CSS pixel at 0.768 of a browser's and
+	   ignores #footer-html and fixed positions (unpatched Qt). Scale back by 1/0.768
+	   and make the letter a one-page table whose last row, the footer, sits at the
+	   bottom; a longer letter grows the table, so the footer never covers the text. */
+	body { zoom: 1.302; }
+	.bcl { display: table; width: 100%; height: 279mm; }
+	.bcl > div { display: table-row; }
+	.bcl-body { height: 100%; }
+	/* Browsers and the Chrome PDF (wkhtmltopdf has no @supports, so skips this):
+	   full size, footer pinned to the page bottom. No #footer-html: print_designer's
+	   Chrome path shortens the page when a Jinja format has one. */
+	@supports (display: grid) {
+		body { zoom: 1; }
+		.bcl, .bcl > div { display: block; height: auto; }
+		.bcl-footer { position: fixed; left: 0; right: 0; bottom: 0; }
+	}
+	/* v16 print preview sizes its page from Print Settings (a label size here), not
+	   from @page above, so the letter sets its own A4 sheet for the on-screen preview. */
+	@media screen {
+		html body { width: 210mm !important; min-height: 297mm !important; padding: 8mm 12mm !important; }
+		/* position: fixed would pin the footer to the preview window, not the sheet. */
+		.bcl { display: flex; flex-direction: column; flex: 1; }
+		html body .bcl-footer { position: static !important; margin-top: auto; padding-top: 6mm; }
+	}
+	.bcl-body { padding: 2mm 4mm 0; }
+	.bcl p { margin: 0 0 6px; }
+	.bcl-to { margin: 10px 0 10px; }
+	.bcl-subject { text-align: center; font-weight: bold; margin: 12px 0 10px; }
+	.bcl-table { width: 100%; border-collapse: collapse; margin: 6px 0 16px; }
+	.bcl-table th, .bcl-table td { border: 1px solid #111 !important; padding: 3px 6px !important; vertical-align: top; line-height: 1.3; }
+	.bcl-table th { text-align: left; font-weight: bold; color: #111 !important; }
+	.bcl-table td.num { text-align: right; white-space: nowrap; }
+	.bcl-sign { width: 100%; margin-top: 14px; border-collapse: collapse; }
+	.bcl-sign td { width: 50%; vertical-align: top; padding: 0 8px 0 0; }
+	/* The stamp is absolutely placed in a fixed-height box ending at the signature
+	   line, so its size and offsets (Nepal Compliance Settings > Printing) never
+	   move the page. */
+	.bcl-sign-box { position: relative; height: 60px; width: 180px; border-bottom: 1px solid #111; margin-bottom: 4px; }
+	.print-format .bcl-sign-box img.bcl-stamp { position: absolute; width: auto !important; max-width: none !important; max-height: none; margin: 0; background: transparent; }
+	.bcl-line { display: inline-block; min-width: 180px; border-bottom: 1px solid #111; }
+	.bcl-field { margin: 16px 0 0; }
+</style>
+
+<div class="bcl">
+	{% if show_lh %}<div class="letter-head">{{ doc.embed_private_images(letter_head) }}</div>{% endif %}
+
+	<div class="bcl-body">
+		<p>Date: {{ frappe.utils.formatdate(doc.letter_date, "d MMMM yyyy") }}
+			({{ format_bs(doc.letter_date, "YYYY-MM-DD") }} B.S.)</p>
+
+		<div class="bcl-to">
+			To,<br>
+			<b>{{ doc.party_name or doc.party }}</b>
+			{%- if doc.tax_id %}<br><b>PAN: {{ doc.tax_id }}</b>{% endif %}
+		</div>
+
+		<div class="bcl-subject">Subject: Confirmation of Transaction &amp; Account Balance.</div>
+
+		<p>Ref: Sales/Purchase/Balance F/Y {{ doc.fiscal_year_label or doc.fiscal_year }}</p>
+		<p>Dear Sir/Madam,</p>
+		<p>With reference to the above subject, as part of annual audit, we are sending you the following
+			information regarding sales, purchase &amp; balance of accounts for your confirmation.</p>
+
+		<table class="bcl-table">
+			<thead>
+				<tr>
+					<th style="width: 24%">Particulars</th>
+					<th style="width: 19%">Taxable Amount</th>
+					<th style="width: 17%">VAT</th>
+					<th style="width: 19%">Non-Taxable Amount</th>
+					<th style="width: 21%">Total Amount</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td>Opening Balance (DR/CR)</td><td></td><td></td><td></td>
+					<td class="num">{{ balance(doc.opening_balance) }}</td>
+				</tr>
+				<tr>
+					<td>Sales Turnover</td>
+					<td class="num">{{ amt(doc.sales_taxable, true) }}</td>
+					<td class="num">{{ amt(doc.sales_vat, true) }}</td>
+					<td class="num">{{ amt(doc.sales_non_taxable, true) }}</td>
+					<td class="num">{{ amt(doc.sales_total) }}</td>
+				</tr>
+				<tr>
+					<td>Purchase Turnover</td>
+					<td class="num">{{ amt(doc.purchase_taxable, true) }}</td>
+					<td class="num">{{ amt(doc.purchase_vat, true) }}</td>
+					<td class="num">{{ amt(doc.purchase_non_taxable, true) }}</td>
+					<td class="num">{{ amt(doc.purchase_total) }}</td>
+				</tr>
+				<tr>
+					<td>Closing Balance (DR/CR)</td><td></td><td></td><td></td>
+					<td class="num">{{ balance(doc.closing_balance) }}</td>
+				</tr>
+			</tbody>
+		</table>
+
+		<p>Please add your confirmation or send us the received copy with sign &amp; official stamp on this
+			letter within {{ doc.reply_within_days or 15 }} days of its receipt, failing which the details provided
+			by us will be treated as final confirmation by you. Furthermore, please provide us the TDS certificate
+			clearly disclosing the deposit voucher details.</p>
+		<p>Kindly acknowledge the receipt &amp; do the needful.</p>
+		<p>Thanking you,</p>
+
+		<table class="bcl-sign">
+			<tr>
+				<td>
+					Sender:<br>
+					For: {{ doc.company }}
+					<div class="bcl-sign-box">
+						{%- if seal.stamp %}
+						<img class="bcl-stamp" src="{{ seal.stamp }}" alt="Company Stamp" style="{{ seal.stamp_style }}">
+						{%- endif %}
+					</div>
+					Authorised Signatory
+				</td>
+				<td>
+					Receiver:<br><br>
+					We confirm the Transaction/Balance mentioned above are correct according to our books of Accounts.
+					<div class="bcl-field">Signature: <span class="bcl-line"></span></div>
+					<div class="bcl-field">Name: <span class="bcl-line"></span></div>
+					<div class="bcl-field">Date: <span class="bcl-line"></span></div>
+				</td>
+			</tr>
+		</table>
+	</div>
+
+	{% if show_ft %}<div class="letter-head-footer bcl-footer">{{ doc.embed_private_images(footer) }}</div>{% endif %}
+</div>
